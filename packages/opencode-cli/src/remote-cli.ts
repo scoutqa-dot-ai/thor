@@ -28,7 +28,8 @@ function hasGhStdinBody(args: string[]): boolean {
 function isGhProseWriteCommand(args: string[]): boolean {
   return (
     (args[0] === "pr" && ["create", "comment", "review"].includes(args[1] ?? "")) ||
-    (args[0] === "issue" && ["create", "comment"].includes(args[1] ?? ""))
+    (args[0] === "issue" && ["create", "comment"].includes(args[1] ?? "")) ||
+    (args[0] === "issue" && args[1] === "artifact" && ["create", "edit"].includes(args[2] ?? ""))
   );
 }
 

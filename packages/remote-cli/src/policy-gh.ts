@@ -59,6 +59,7 @@ const ALLOWED_GH_COMMANDS: ReadonlySet<string> = new Set([
   "pr comment",
   "pr review",
   "issue comment",
+  "issue artifact",
   "issue view",
   "issue list",
   "label list",
@@ -114,6 +115,12 @@ const GH_DENY_GUIDANCE: Readonly<Record<string, DenyGuidance>> = {
   "gh issue comment": {
     reason: "issue comments must target a numeric issue and provide exactly one body source.",
     instead: "gh issue comment <number> --body-file -",
+  },
+  "gh issue artifact": {
+    reason:
+      "issue artifacts are limited to list/view reads and create/edit with a numeric issue and a stdin body.",
+    instead:
+      "gh issue artifact create <issue> --name <name> --body-file - | gh issue artifact edit <issue> <artifact> --body-file -",
   },
   "gh pr review": {
     reason: "reviews must be append-only comments or request-changes reviews submitted via stdin.",
@@ -178,6 +185,8 @@ export function validateGhArgs(args: string[], cwd?: string): string | null {
       return validateGhPrCommentArgs(args);
     case "issue comment":
       return validateGhIssueCommentArgs(args);
+    case "issue artifact":
+      return validateGhIssueArtifactArgs(args);
     case "pr review":
       return validateGhPrReviewArgs(args);
     case "issue view":
@@ -458,6 +467,67 @@ function validateGhIssueCommentArgs(args: string[]): string | null {
     });
   }
   return bodies.length === 1 && bodies[0] === "-" ? null : denyMessage("gh issue comment");
+}
+
+function validateGhIssueArtifactArgs(args: string[]): string | null {
+  const command = "gh issue artifact";
+  const subcommand = args[2];
+  const issue = args[3];
+  if (!issue || !DIGITS_ONLY.test(issue)) return denyMessage(command);
+
+  if (subcommand === "list" || subcommand === "view") {
+    let start = 4;
+    if (subcommand === "view") {
+      if (!args[4] || !DIGITS_ONLY.test(args[4])) return denyMessage(command);
+      start = 5;
+    }
+    const parsed = scanPolicyArgs(args, start, [
+      { name: "json", kind: "value", aliases: ["--json"] },
+      { name: "jq", kind: "value", aliases: ["-q", "--jq"] },
+      { name: "template", kind: "value", aliases: ["-t", "--template"] },
+      ...(subcommand === "list"
+        ? [
+            { name: "limit", kind: "value" as const, aliases: ["-L", "--limit"] },
+            { name: "type", kind: "value" as const, aliases: ["--type"] },
+          ]
+        : [{ name: "version", kind: "value" as const, aliases: ["--version"] }]),
+    ]);
+    return parsed && parsed.positionals.length === 0 ? null : denyMessage(command);
+  }
+
+  if (subcommand !== "create" && subcommand !== "edit") return denyMessage(command);
+
+  // Writes take content from stdin only, so the body gets Thor's traceability
+  // footer and no local file is uploaded. Edits are versioned by GitHub, so
+  // earlier content stays recoverable from the artifact's history.
+  let start = 4;
+  if (subcommand === "edit") {
+    if (!args[4] || !DIGITS_ONLY.test(args[4])) return denyMessage(command);
+    start = 5;
+  }
+  const parsed = scanPolicyArgs(args, start, [
+    { name: "body-file", kind: "value", aliases: ["--body-file"] },
+    { name: "name", kind: "value", aliases: ["--name"] },
+    ...(subcommand === "create"
+      ? [{ name: "type", kind: "value" as const, aliases: ["--type"] }]
+      : []),
+  ]);
+  if (!parsed || parsed.positionals.length > 0) return denyMessage(command);
+
+  const bodies = valueFlagValues(parsed, "body-file");
+  const names = valueFlagValues(parsed, "name");
+  if (bodies.length > 1 || names.length > 1 || valueFlagValues(parsed, "type").length > 1) {
+    return denyMessage(command, {
+      reason: "repeated --body-file, --name or --type values are ambiguous.",
+      instead: "provide each flag at most once",
+    });
+  }
+  if (bodies.some((body) => body !== "-")) return denyMessage(command);
+  if (subcommand === "create" && bodies.length !== 1) return denyMessage(command);
+  if (subcommand === "edit" && bodies.length === 0 && names.length === 0) {
+    return denyMessage(command);
+  }
+  return null;
 }
 
 function validateGhPrReviewArgs(args: string[]): string | null {

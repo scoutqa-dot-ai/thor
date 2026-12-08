@@ -68,6 +68,7 @@ describe("gh body transport guard", () => {
     ["gh api raw-field body", ["api", "repos/o/r/issues", "--raw-field", "body=hi"]],
     ["gh api field body", ["api", "repos/o/r/issues", "--field", "body=hi"]],
     ["pr comment short inline body", ["pr", "comment", "119", "-b=uses $(date)"]],
+    ["issue artifact short body file path", ["issue", "artifact", "create", "42", "-F", "a.md"]],
   ])("rejects %s before posting", async (_name, args) => {
     const result = await invoke(args);
     expect(result.code).toBe(1);

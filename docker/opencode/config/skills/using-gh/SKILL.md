@@ -7,7 +7,7 @@ description: "GitHub CLI surface allowed by Thor's server-side gh policy. Append
 
 All `gh` commands go through a server-side policy which enforces:
 
-- **Append-only writes.** Create PRs, post PR/issue comments, submit `--comment`/`--request-changes` reviews. Issue creation is supported only after human approval. Approval, merge, edit, and delete are human gates.
+- **Append-only writes.** Create PRs, post PR/issue comments, submit `--comment`/`--request-changes` reviews, create and edit issue artifacts (versioned, so edits keep history). Issue creation is supported only after human approval. Approval, merge, edit, and delete are human gates.
 - **`cd` into the target worktree** before running write commands — repo-targeting flags aren't part of the supported surface. For cross-repo API reads, use explicit REST endpoints such as `repos/<owner>/<repo>/...`.
 - **Stdin prose bodies only.** For GitHub PR/issue/comment/review prose bodies, use `gh ... --body-file -`: it takes the Markdown body on stdin. Feed it with a quoted heredoc (see below).
 - **`gh api` is a small explicit subset.** REST implicit GET reads are allowed with output shaping.
@@ -46,6 +46,15 @@ Required: numeric PR selector plus `--body-file -`. Use this for PR conversation
 ### `gh issue comment`
 
 Required: numeric issue selector plus `--body-file -`. For PR conversation comments, prefer `gh pr comment`; both comment paths receive Thor's traceability footer.
+
+### `gh issue artifact`
+
+Working material attached to an issue (investigations, design notes, review rounds). Selectors are numeric: issue number, then artifact number.
+
+- `gh issue artifact list <issue>`: optional `--type`, `--limit`/`-L`, `--json`, `--jq`/`-q`, `--template`/`-t`.
+- `gh issue artifact view <issue> <artifact>`: optional `--version`, `--json`, `--jq`/`-q`, `--template`/`-t`.
+- `gh issue artifact create <issue> --body-file -`: optional `--name`, `--type`.
+- `gh issue artifact edit <issue> <artifact>`: `--body-file -` (replaces the content; GitHub keeps earlier versions), `--name`, or both.
 
 ### `gh pr review`
 

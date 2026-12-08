@@ -1050,6 +1050,22 @@ describe("validateGhArgs", () => {
       expect(validateGhArgs(["issue", "comment", "42", "--body-file=-"])).toBeNull();
     });
 
+    it("allows issue artifact reads and stdin-bodied writes", () => {
+      const allowed: string[][] = [
+        ["issue", "artifact", "list", "42"],
+        ["issue", "artifact", "list", "42", "--type", "plan", "--json", "number,name"],
+        ["issue", "artifact", "view", "42", "2"],
+        ["issue", "artifact", "view", "42", "2", "--version", "3", "--json", "body", "-q", ".body"],
+        ["issue", "artifact", "create", "42", "--name", "Design notes", "--body-file", "-"],
+        ["issue", "artifact", "create", "42", "--body-file=-", "--type", "embedded_html"],
+        ["issue", "artifact", "edit", "42", "2", "--body-file", "-"],
+        ["issue", "artifact", "edit", "42", "2", "--name", "Review round 2"],
+      ];
+      for (const args of allowed) {
+        expect(validateGhArgs(args), args.join(" ")).toBeNull();
+      }
+    });
+
     it("allows append-only pr reviews for comment/request-changes", () => {
       expect(validateGhArgs(["pr", "review", "--comment", "--body-file", "-"])).toBeNull();
       expect(validateGhArgs(["pr", "review", "123", "--comment", "--body-file", "-"])).toBeNull();
@@ -1097,6 +1113,34 @@ describe("validateGhArgs", () => {
     it("blocks non-append-only pr state mutation commands", () => {
       expectGhDenied(["pr", "edit", "123", "--title", "new"]);
       expectGhDenied(["pr", "ready", "123"]);
+    });
+
+    it("blocks issue artifact shapes outside the supported surface", () => {
+      expectGhDenied(["issue", "artifact", "delete", "42", "2"]);
+      expectGhDenied(["issue", "artifact", "list", "abc"]);
+      expectGhDenied(["issue", "artifact", "list", "https://github.com/o/r/issues/42"]);
+      expectGhDenied(["issue", "artifact", "view", "42"]);
+      expectGhDenied(["issue", "artifact", "view", "42", "2", "--web"]);
+      expectGhDenied(["issue", "artifact", "create", "42", "notes.md"]);
+      expectGhDenied(["issue", "artifact", "create", "42", "--name", "x"]);
+      expectGhDenied(["issue", "artifact", "create", "42", "--body-file", "notes.md"]);
+      expectGhDenied([
+        "issue",
+        "artifact",
+        "create",
+        "42",
+        "--body-file",
+        "-",
+        "--attach",
+        "a.png",
+      ]);
+      expectGhDenied(["issue", "artifact", "edit", "42", "2"]);
+      expectGhDenied(["issue", "artifact", "edit", "42", "2", "--restore-version", "1"]);
+      expectGhDeniedWith(
+        ["issue", "artifact", "edit", "42", "2", "--name", "a", "--name", "b"],
+        ["ambiguous"],
+      );
+      expectGhDenied(["issue", "artifact", "create", "42", "--body-file", "-", "-R", "o/r"]);
     });
 
     it("blocks pr merge", () => {
